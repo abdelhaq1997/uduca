@@ -524,61 +524,6 @@ body.classroom-mode #enterClassroomBtn{display:none!important}
 @media (max-width:900px){.journal-day-actions{width:100%}.journal-day-actions .btn-outline-mini{flex:1 1 auto}}
 
 </style>
-
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
-@media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
-}
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
-@media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
-}
-</style>
-
 </head>
 <body>
 
@@ -2065,6 +2010,37 @@ const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbw892PPXMWhARemR4
 // ══════════════════════════════════════════════════════════
 //  STORAGE MODULE — IndexedDB via LocalForage + Cloud Sync
 // ══════════════════════════════════════════════════════════
+
+if (typeof localforage === 'undefined') {
+  window.localforage = {
+    createInstance() {
+      return {
+        async getItem(k){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
+        async setItem(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); return v; } catch(e){ throw e; } },
+        async removeItem(k){ localStorage.removeItem(k); },
+        async keys(){ return Object.keys(localStorage); },
+        async clear(){ localStorage.clear(); }
+      };
+    }
+  };
+}
+
+async function safeInitApp() {
+  try {
+    await initApp();
+    return true;
+  } catch (e) {
+    console.error('safeInitApp', e);
+    const msg = (e && e.message) ? e.message : String(e);
+    const box = document.getElementById('loginScreen') || document.body;
+    const warn = document.createElement('div');
+    warn.style.cssText = 'margin-top:12px;padding:10px 12px;border-radius:10px;background:#7f1d1d;color:#fff;font-size:12px;line-height:1.8';
+    warn.textContent = 'وقع خطأ بعد تسجيل الدخول: ' + msg;
+    box.appendChild(warn);
+    return false;
+  }
+}
+
 const Store = (() => {
   const db = localforage.createInstance({ name: 'edu_platform_v8', storeName: 'data' });
   return {
@@ -2113,8 +2089,7 @@ const SyncMgr = {
     window.addEventListener('online',  () => { this._online = true;  this._updateIndicator(); this.flushQueue(); });
     window.addEventListener('offline', () => { this._online = false; this._updateIndicator(); });
     this._updateIndicator();
-    // مزامنة أولية عند التشغيل
-    setTimeout(() => this.pullFromSheets(), 2000);
+    // تم تعطيل السحب التلقائي مؤقتاً لتفادي تعليق المنصة عند التشغيل
   },
 
   _updateIndicator() {
@@ -2291,7 +2266,7 @@ const AuthMgr = {
       sessionStorage.setItem('auth_ok', '1');
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('appLayout').style.display = 'flex';
-      initApp();
+      await safeInitApp();
     } else {
       UI.toast('كلمة المرور غير صحيحة', 'error');
       document.getElementById('login-pass').value = '';
@@ -4267,62 +4242,7 @@ const ClassAnalysis = {
 .journal-help-note{font-size:10.5px;color:var(--text-3);font-weight:700;margin-top:4px}
 @media (max-width:900px){.journal-day-actions{width:100%}.journal-day-actions .btn-outline-mini{flex:1 1 auto}}
 
-</style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
-@media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
-}
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
-@media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
-}
-</style>
-
-</head><body>
+</style></head><body>
     <h1>📈 تحليل القسم الكامل</h1>
     <p style="text-align:center;color:#6b7280;font-size:12px;margin-bottom:18px">الموسم الدراسي: ${State.year} | المستوى: ${State.level} | ${new Date().toLocaleDateString('ar-MA')}</p>
 
@@ -4356,227 +4276,86 @@ body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
     
 
 
-<script id="abdelhaq-fixes-js">
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
+@media (min-width: 901px){
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
+}
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
+@media print{
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
+}
+</style>
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -4791,285 +4570,89 @@ const ParentReport = {
 .journal-help-note{font-size:10.5px;color:var(--text-3);font-weight:700;margin-top:4px}
 @media (max-width:900px){.journal-day-actions{width:100%}.journal-day-actions .btn-outline-mini{flex:1 1 auto}}
 
-</style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
+</style></head><body>${content.outerHTML}
+
+
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
 @media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
 }
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
 @media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
 }
 </style>
-
-</head><body>${content.outerHTML}
-
-
-<script id="abdelhaq-fixes-js">
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -5371,285 +4954,89 @@ const Journal = {
     const dateLabel = this.formatDate(this.dateForDay(data.currentWeekId, day));
     const html = `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>${day}</title><style>
       @page{size:A4;margin:10mm} body{font-family:'Tajawal',Arial,sans-serif;color:#111;margin:0} .page{display:flex;flex-direction:column;gap:12px;height:100%} .head{border:1px solid #222;padding:10px 12px;margin-bottom:8px} .head h1{font-size:18px;margin:0 0 6px} .meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;flex-wrap:wrap} .print-half{border:1px solid #222;padding:8px 8px 10px;min-height:46vh} .print-half-title{font-size:14px;font-weight:700;margin-bottom:8px;border-bottom:1px solid #222;padding-bottom:4px} .print-table{width:100%;border-collapse:collapse;font-size:11px} .print-table th,.print-table td{border:1px solid #444;padding:6px;vertical-align:top} .teacher-box{margin-top:8px;border:1px solid #444;padding:8px;font-size:11px;min-height:48px;white-space:pre-wrap} .divider{font-size:12px;font-weight:700;text-align:center;border:1px dashed #666;padding:4px;margin:4px 0}
-    </style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
+    </style></head><body><div class="page"><div class="head"><h1>المذكرة التربوية اليومية</h1><div class="meta"><div>اليوم: ${day}</div><div>التاريخ: ${dateLabel}</div><div>${this.esc(week.label)}</div></div></div>${this.buildPrintableHalf('المستوى: الرابع', fourth, week.dayNotes?.[day] || '')}<div class="divider">فترة الاستراحة</div>${this.buildPrintableHalf('المستوى: الخامس والسادس', upper, week.dayNotes?.[day] || '')}</div><script>window.onload=function(){window.print();}<\/script>
+
+
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
 @media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
 }
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
 @media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
 }
 </style>
-
-</head><body><div class="page"><div class="head"><h1>المذكرة التربوية اليومية</h1><div class="meta"><div>اليوم: ${day}</div><div>التاريخ: ${dateLabel}</div><div>${this.esc(week.label)}</div></div></div>${this.buildPrintableHalf('المستوى: الرابع', fourth, week.dayNotes?.[day] || '')}<div class="divider">فترة الاستراحة</div>${this.buildPrintableHalf('المستوى: الخامس والسادس', upper, week.dayNotes?.[day] || '')}</div><script>window.onload=function(){window.print();}<\/script>
-
-
-<script id="abdelhaq-fixes-js">
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -5665,285 +5052,89 @@ body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
       const upper = rows.filter(r => !((r.level || '').includes('الرابع')));
       return `<section style="page-break-after:always">${this.buildPrintableHalf(`${day} — المستوى: الرابع`, fourth, week.dayNotes?.[day] || '')}<div style="height:8px"></div>${this.buildPrintableHalf(`${day} — المستوى: الخامس والسادس`, upper, week.dayNotes?.[day] || '')}</section>`;
     }).join('');
-    const blob = new Blob([`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>المذكرة_${data.currentWeekId}</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:20px}.print-half{border:1px solid #222;padding:8px 8px 10px;min-height:45vh}.print-half-title{font-size:14px;font-weight:700;margin-bottom:8px;border-bottom:1px solid #222;padding-bottom:4px}.print-table{width:100%;border-collapse:collapse;font-size:11px}.print-table th,.print-table td{border:1px solid #444;padding:6px;vertical-align:top}.teacher-box{margin-top:8px;border:1px solid #444;padding:8px;font-size:11px;min-height:48px;white-space:pre-wrap}</style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
+    const blob = new Blob([`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>المذكرة_${data.currentWeekId}</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:20px}.print-half{border:1px solid #222;padding:8px 8px 10px;min-height:45vh}.print-half-title{font-size:14px;font-weight:700;margin-bottom:8px;border-bottom:1px solid #222;padding-bottom:4px}.print-table{width:100%;border-collapse:collapse;font-size:11px}.print-table th,.print-table td{border:1px solid #444;padding:6px;vertical-align:top}.teacher-box{margin-top:8px;border:1px solid #444;padding:8px;font-size:11px;min-height:48px;white-space:pre-wrap}</style></head><body>${daysHtml}
+
+
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
 @media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
 }
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
 @media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
 }
 </style>
-
-</head><body>${daysHtml}
-
-
-<script id="abdelhaq-fixes-js">
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -6459,7 +5650,7 @@ window.addEventListener('load', async () => {
     if (sessionStorage.getItem('auth_ok') === '1') {
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('appLayout').style.display = 'flex';
-      await initApp();
+      await safeInitApp();
     } else {
       document.getElementById('loginScreen').style.display = 'flex';
     }
@@ -6535,283 +5726,87 @@ window.addEventListener('load', async () => {
       const perf = await Engine.calculatePI(name, State.level);
       const teacher = await Store.get('setting_teacher', 'الأستاذ');
       const school = await Store.get('setting_school', 'المدرسة');
-      const html = `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير دعم ${name}</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}h1,h2{margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ddd;padding:8px;text-align:right;font-size:13px}th{background:#f3f4f6}.box{border:1px solid #ddd;border-radius:10px;padding:12px;margin:12px 0}.muted{color:#666;font-size:12px}</style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
+      const html = `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير دعم ${name}</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}h1,h2{margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ddd;padding:8px;text-align:right;font-size:13px}th{background:#f3f4f6}.box{border:1px solid #ddd;border-radius:10px;padding:12px;margin:12px 0}.muted{color:#666;font-size:12px}</style></head><body><div style="border-bottom:3px double #4338ca;padding-bottom:12px;margin-bottom:16px"><h1 style="font-size:22px;color:#4338ca">تقرير دعم المتعلم</h1><div class="muted">${school} — ${State.year} — المستوى ${State.level} — ${teacher}</div></div><div class="box"><strong>اسم المتعلم:</strong> ${name}<br><strong>مؤشر الأداء:</strong> ${perf.pi.toFixed(2)}/10<br><strong>المعدل العام:</strong> ${perf.raw.gAvg.toFixed(2)}/10<br><strong>الغيابات:</strong> ${perf.raw.absCount}</div><h2 style="font-size:18px;margin-top:14px">خطة الدعم</h2>${rem.length ? `<table><thead><tr><th>التاريخ</th><th>المجال</th><th>الصعوبة</th><th>الخطة</th><th>الإجراءات</th><th>الحالة</th></tr></thead><tbody>${rem.map(r=>`<tr><td>${r.date||'—'}</td><td>${r.domain||'—'}</td><td>${r.type||'—'}</td><td>${r.plan||'—'}</td><td>${r.actions||'—'}</td><td>${r.status||'—'}</td></tr>`).join('')}</tbody></table>` : `<div class="box">لا توجد خطط دعم مسجلة.</div>`}<h2 style="font-size:18px;margin-top:18px">آخر الملاحظات</h2>${notes.length ? `<table><thead><tr><th>التاريخ</th><th>النوع</th><th>الملاحظة</th></tr></thead><tbody>${notes.slice(0,5).map(n=>`<tr><td>${n.date||'—'}</td><td>${n.type||'—'}</td><td>${n.text||'—'}</td></tr>`).join('')}</tbody></table>` : `<div class="box">لا توجد ملاحظات مسجلة.</div>`}<script>window.onload=function(){window.print();}<\/script>
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
 @media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
 }
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
 @media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
 }
 </style>
-
-</head><body><div style="border-bottom:3px double #4338ca;padding-bottom:12px;margin-bottom:16px"><h1 style="font-size:22px;color:#4338ca">تقرير دعم المتعلم</h1><div class="muted">${school} — ${State.year} — المستوى ${State.level} — ${teacher}</div></div><div class="box"><strong>اسم المتعلم:</strong> ${name}<br><strong>مؤشر الأداء:</strong> ${perf.pi.toFixed(2)}/10<br><strong>المعدل العام:</strong> ${perf.raw.gAvg.toFixed(2)}/10<br><strong>الغيابات:</strong> ${perf.raw.absCount}</div><h2 style="font-size:18px;margin-top:14px">خطة الدعم</h2>${rem.length ? `<table><thead><tr><th>التاريخ</th><th>المجال</th><th>الصعوبة</th><th>الخطة</th><th>الإجراءات</th><th>الحالة</th></tr></thead><tbody>${rem.map(r=>`<tr><td>${r.date||'—'}</td><td>${r.domain||'—'}</td><td>${r.type||'—'}</td><td>${r.plan||'—'}</td><td>${r.actions||'—'}</td><td>${r.status||'—'}</td></tr>`).join('')}</tbody></table>` : `<div class="box">لا توجد خطط دعم مسجلة.</div>`}<h2 style="font-size:18px;margin-top:18px">آخر الملاحظات</h2>${notes.length ? `<table><thead><tr><th>التاريخ</th><th>النوع</th><th>الملاحظة</th></tr></thead><tbody>${notes.slice(0,5).map(n=>`<tr><td>${n.date||'—'}</td><td>${n.type||'—'}</td><td>${n.text||'—'}</td></tr>`).join('')}</tbody></table>` : `<div class="box">لا توجد ملاحظات مسجلة.</div>`}<script>window.onload=function(){window.print();}<\/script>
-<script id="abdelhaq-fixes-js">
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -6829,283 +5824,87 @@ body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
       }
       const teacher = await Store.get('setting_teacher', 'الأستاذ');
       const school = await Store.get('setting_school', 'المدرسة');
-      const html = `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير دعم المتعثرين</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:980px;margin:auto}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ddd;padding:8px;text-align:right;font-size:13px}th{background:#f3f4f6}.muted{color:#666;font-size:12px}</style>
-<style id="abdelhaq-desktop-fixes">
-/* إصلاحات السلاسة ونسخة الحاسوب */
-body{overflow:auto!important;height:auto!important;min-height:100dvh!important}
-.app-layout{height:auto!important;min-height:100dvh!important}
-.main-content{min-height:100dvh!important;overflow:auto!important}
-.tab-container{overflow:auto!important;min-height:calc(100dvh - var(--header-h))!important}
-.card{scroll-margin-top:12px}
+      const html = `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير دعم المتعثرين</title><style>body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:980px;margin:auto}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ddd;padding:8px;text-align:right;font-size:13px}th{background:#f3f4f6}.muted{color:#666;font-size:12px}</style></head><body><div style="border-bottom:3px double #4338ca;padding-bottom:12px;margin-bottom:16px"><h1 style="font-size:22px;color:#4338ca">تقرير دعم المتعثرين</h1><div class="muted">${school} — ${State.year} — المستوى ${State.level} — ${teacher}</div></div>${rows.length ? `<table><thead><tr><th>الاسم</th><th>PI</th><th>المعدل</th><th>الغيابات</th><th>حالة الدعم</th><th>آخر ملاحظة</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.name}</td><td>${r.pi}</td><td>${r.avg}</td><td>${r.abs}</td><td>${r.status}</td><td>${r.note}</td></tr>`).join('')}</tbody></table>` : '<p>لا توجد حالات دعم حالياً.</p>'}<script>window.onload=function(){window.print();}<\/script>
+<style id="safe-ui-tweaks">
+#btn-equity,#btn-sessions,#btn-hypothesis,#btn-biography,#btn-parent-report,
+#tab-equity,#tab-sessions,#tab-hypothesis,#tab-biography,#tab-parent-report{display:none !important}
 @media (min-width: 901px){
-  .tab-container{padding:22px 24px 32px!important}
-  .g2{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr)!important}
-  .card-body{overflow-x:visible}
+  .app-header{padding-inline:20px}
+  .tab-container{padding:20px 22px}
+  .card{border-radius:18px}
 }
-
-/* إخفاء الأجزاء المطلوبة */
-#btn-sessions,#btn-parent-report,#btn-hypothesis,#btn-equity,#btn-biography,
-#tab-sessions,#tab-parent-report,#tab-hypothesis,#tab-equity,#tab-biography,
-[onclick*="switchTab('sessions')"],[onclick*="switchTab('parent-report')"],
-[onclick*="switchTab('hypothesis')"],[onclick*="switchTab('equity')"],
-[onclick*="switchTab('biography')"]{display:none!important}
-
-/* تحسين الطباعة */
+.wheel-full-host:fullscreen, .wheel-full-host:-webkit-full-screen{background:var(--bg);padding:16px;display:flex;align-items:center;justify-content:center}
+.wheel-full-host:fullscreen .wheel-full-card, .wheel-full-host:-webkit-full-screen .wheel-full-card{width:min(96vw,1200px);height:min(92vh,900px);margin:0 auto;display:grid;grid-template-columns:minmax(360px,58vh) 1fr;gap:24px;align-items:center}
+.wheel-full-host:fullscreen .wheel-stage, .wheel-full-host:-webkit-full-screen .wheel-stage{width:min(58vh,720px)!important;height:min(58vh,720px)!important}
+.wheel-full-host:fullscreen #wheelCanvas, .wheel-full-host:-webkit-full-screen #wheelCanvas{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}
+.wheel-full-host:fullscreen .wheel-side, .wheel-full-host:-webkit-full-screen .wheel-side{align-self:center}
+.wheel-fullscreen-note{font-size:11px;color:var(--text-3);margin-top:8px}
 @media print{
-  .app-layout,.main-content,.tab-container{height:auto!important;overflow:visible!important}
-  #reportPrintZone,#printZone,#printSectionZone,#fluencyAllZone{display:block}
-  table{page-break-inside:auto}
-  tr,td,th{page-break-inside:avoid}
-  .card,.table-wrapper{overflow:visible!important}
-}
-
-/* عجلة عشوائية أكبر */
-#wheelCanvas{width:100%!important;height:100%!important;display:block}
-.wheel-wrap{position:relative;width:min(520px,82vw);height:min(520px,82vw);margin:0 auto}
-.wheel-arrow{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:32px;z-index:10}
-.wheel-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
-body.wheel-fullscreen{overflow:hidden!important}
-body.wheel-fullscreen #tab-tools .g2{display:block!important}
-body.wheel-fullscreen #tab-tools .timer-box,
-body.wheel-fullscreen #tab-tools .card.mt-12{display:none!important}
-body.wheel-fullscreen #tab-tools .card:first-child{
-  position:fixed!important;inset:0!important;z-index:9999!important;
-  margin:0!important;border-radius:0!important;padding:18px 12px!important;
-  display:flex!important;flex-direction:column!important;justify-content:center!important;
-  background:var(--bg)!important;max-width:none!important
-}
-body.wheel-fullscreen .wheel-wrap{width:min(88vmin,1100px)!important;height:min(88vmin,1100px)!important}
-body.wheel-fullscreen #wheelWinner{font-size:30px!important;min-height:48px}
-#wheelExitBtn{display:none}
-body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
-@media (max-width:900px){
-  .wheel-wrap{width:min(84vw,420px);height:min(84vw,420px)}
-  body.wheel-fullscreen .wheel-wrap{width:min(92vw,92vw)!important;height:min(92vw,92vw)!important}
+  body,html{overflow:visible !important;height:auto !important}
+  .tab-container,.main-content,.card-body{overflow:visible !important}
+  .card{break-inside:avoid-page;page-break-inside:avoid}
+  table{min-width:0 !important;width:100% !important}
 }
 </style>
-
-</head><body><div style="border-bottom:3px double #4338ca;padding-bottom:12px;margin-bottom:16px"><h1 style="font-size:22px;color:#4338ca">تقرير دعم المتعثرين</h1><div class="muted">${school} — ${State.year} — المستوى ${State.level} — ${teacher}</div></div>${rows.length ? `<table><thead><tr><th>الاسم</th><th>PI</th><th>المعدل</th><th>الغيابات</th><th>حالة الدعم</th><th>آخر ملاحظة</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.name}</td><td>${r.pi}</td><td>${r.avg}</td><td>${r.abs}</td><td>${r.status}</td><td>${r.note}</td></tr>`).join('')}</tbody></table>` : '<p>لا توجد حالات دعم حالياً.</p>'}<script>window.onload=function(){window.print();}<\/script>
-<script id="abdelhaq-fixes-js">
+<script id="safe-ui-script">
 (function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
+  const blockedTabs = new Set(['equity','sessions','hypothesis','biography','parent-report']);
+  function hideBlocked(){
+    ['btn-equity','btn-sessions','btn-hypothesis','btn-biography','btn-parent-report','tab-equity','tab-sessions','tab-hypothesis','tab-biography','tab-parent-report'].forEach(id=>{
+      const el=document.getElementById(id); if(el) el.style.display='none';
+    });
   }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
+  function guardTabs(){
+    if(typeof window.switchTab !== 'function' || window._safeSwitchWrapped) return;
+    const orig = window.switchTab;
+    window.switchTab = function(tabId){
+      if(blockedTabs.has(tabId)) tabId = 'dashboard';
+      return orig.call(this, tabId);
     };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
+    window._safeSwitchWrapped = true;
   }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
+  function enhanceWheel(){
     const canvas = document.getElementById('wheelCanvas');
     if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
+    const host = canvas.closest('.card') || canvas.parentElement;
+    if(!host) return;
+    host.classList.add('wheel-full-host');
+    const body = host.querySelector('.card-body') || host;
+    body.classList.add('wheel-full-card');
+    const stage = canvas.parentElement;
+    if(stage){ stage.classList.add('wheel-stage'); }
+    const timerBox = host.querySelector('.timer-box');
+    if(timerBox){ timerBox.classList.add('wheel-side'); }
+    const controlsWrap = host.querySelector('#wheelWinner')?.previousElementSibling || body;
+    const btn = document.createElement('button');
+    btn.id='wheelFullscreenBtn';
+    btn.className='btn btn-info btn-sm';
+    btn.textContent='⛶ ملء الشاشة';
+    btn.onclick = async ()=>{
+      try{
+        if(document.fullscreenElement){ await document.exitFullscreen(); return; }
+        if(host.requestFullscreen) await host.requestFullscreen();
+      }catch(e){ console.error(e); }
+    };
+    if(controlsWrap && controlsWrap.appendChild) controlsWrap.appendChild(btn);
+    const note = document.createElement('div');
+    note.className='wheel-fullscreen-note';
+    note.textContent='Esc للخروج من ملء الشاشة';
+    (host.querySelector('#wheelWinner') || controlsWrap).after(note);
   }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
+  function hookInitApp(){
+    if(typeof window.initApp !== 'function' || window._safeInitWrapped) return;
+    const orig = window.initApp;
+    window.initApp = async function(){
+      await orig.apply(this, arguments);
+      hideBlocked(); guardTabs(); enhanceWheel();
+    };
+    window._safeInitWrapped = true;
   }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', ()=>{
+    hideBlocked();
+    const timer = setInterval(()=>{ hideBlocked(); guardTabs(); enhanceWheel(); hookInitApp(); }, 600);
+    setTimeout(()=>clearInterval(timer), 10000);
   });
 })();
 </script>
@@ -7221,232 +6020,6 @@ body.wheel-fullscreen #wheelExitBtn{display:inline-flex!important}
   };
 
   window.SupportReports = SupportReports;
-})();
-</script>
-
-
-<script id="abdelhaq-fixes-js">
-(function(){
-  const onReady = (fn)=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',fn):fn();
-
-  function safePrint(applyMode){
-    try{
-      const oldClass = document.body.className || '';
-      const cleanup = ()=>{ document.body.className = oldClass; window.removeEventListener('afterprint', cleanup); };
-      window.addEventListener('afterprint', cleanup, {once:true});
-      applyMode();
-      setTimeout(()=>window.print(), 120);
-      setTimeout(cleanup, 2000);
-    }catch(err){ console.error(err); try{ window.print(); }catch(_){} }
-  }
-
-  function normalizeOneSocial(rec){
-    if(!rec || typeof rec !== 'object') return rec;
-    const out = {...rec};
-
-    const pick = (...keys)=>{
-      for(const k of keys){
-        if(k in out && out[k] !== '' && out[k] != null) return out[k];
-      }
-      return undefined;
-    };
-    const nested = (obj, a, b)=>{
-      if(obj && typeof obj === 'object' && obj[a] && typeof obj[a] === 'object'){
-        const v = obj[a][b];
-        if(v !== undefined && v !== '') return v;
-      }
-      return undefined;
-    };
-
-    const map = {
-      h1: ['history1','hist1','tarikh1','tarih1','date1'],
-      h2: ['history2','hist2','tarikh2','tarih2','date2'],
-      g1: ['geo1','geography1','joghrafia1'],
-      g2: ['geo2','geography2','joghrafia2'],
-      c1: ['civic1','madania1','civics1','citizenship1'],
-      c2: ['civic2','madania2','civics2','citizenship2']
-    };
-
-    for(const [target, keys] of Object.entries(map)){
-      if(out[target] === undefined || out[target] === ''){
-        const direct = pick(...keys);
-        if(direct !== undefined) out[target] = direct;
-      }
-    }
-
-    if((out.h1 === undefined || out.h1 === '') && nested(out,'history','t1') !== undefined) out.h1 = nested(out,'history','t1');
-    if((out.h2 === undefined || out.h2 === '') && nested(out,'history','t2') !== undefined) out.h2 = nested(out,'history','t2');
-    if((out.g1 === undefined || out.g1 === '') && nested(out,'geography','t1') !== undefined) out.g1 = nested(out,'geography','t1');
-    if((out.g2 === undefined || out.g2 === '') && nested(out,'geography','t2') !== undefined) out.g2 = nested(out,'geography','t2');
-    if((out.c1 === undefined || out.c1 === '') && nested(out,'civic','t1') !== undefined) out.c1 = nested(out,'civic','t1');
-    if((out.c2 === undefined || out.c2 === '') && nested(out,'civic','t2') !== undefined) out.c2 = nested(out,'civic','t2');
-
-    if(Array.isArray(out.history)){ if(out.h1 === undefined) out.h1 = out.history[0]; if(out.h2 === undefined) out.h2 = out.history[1]; }
-    if(Array.isArray(out.geography)){ if(out.g1 === undefined) out.g1 = out.geography[0]; if(out.g2 === undefined) out.g2 = out.geography[1]; }
-    if(Array.isArray(out.civic)){ if(out.c1 === undefined) out.c1 = out.civic[0]; if(out.c2 === undefined) out.c2 = out.civic[1]; }
-
-    delete out.history; delete out.geography; delete out.civic;
-    return out;
-  }
-
-  async function normalizeSocialGradesIfNeeded(){
-    try{
-      if(typeof DB === 'undefined') return;
-      const all = await DB.get('grades');
-      if(!all || !all.social) return;
-      let changed = false;
-      Object.keys(all.social).forEach(name=>{
-        const before = JSON.stringify(all.social[name] || {});
-        all.social[name] = normalizeOneSocial(all.social[name] || {});
-        if(JSON.stringify(all.social[name]) !== before) changed = true;
-      });
-      if(changed){
-        await DB.set('grades', all);
-        if(typeof UI !== 'undefined' && UI.toast) UI.toast('تمت تهيئة نقط الاجتماعيات القديمة', 'success');
-      }
-    }catch(err){ console.error('normalizeSocialGradesIfNeeded', err); }
-  }
-
-  function enhanceWheelMarkup(){
-    const canvas = document.getElementById('wheelCanvas');
-    if(!canvas || document.getElementById('wheelFullscreenBtn')) return;
-    const oldWrap = canvas.parentElement;
-    oldWrap.classList.add('wheel-wrap');
-    const arrow = oldWrap.querySelector('div');
-    if(arrow) arrow.classList.add('wheel-arrow');
-    const actionsContainer = canvas.closest('.card')?.querySelector('div[style*="margin-top:16px"]');
-    if(actionsContainer){
-      actionsContainer.classList.add('wheel-actions');
-      const fullBtn = document.createElement('button');
-      fullBtn.id = 'wheelFullscreenBtn';
-      fullBtn.className = 'btn btn-warning';
-      fullBtn.textContent = '⛶ ملء الشاشة';
-      fullBtn.onclick = ()=>toggleWheelFullscreen(true);
-
-      const exitBtn = document.createElement('button');
-      exitBtn.id = 'wheelExitBtn';
-      exitBtn.className = 'btn btn-danger';
-      exitBtn.textContent = '✕ خروج';
-      exitBtn.onclick = ()=>toggleWheelFullscreen(false);
-
-      actionsContainer.append(fullBtn, exitBtn);
-    }
-    resizeWheelCanvas();
-  }
-
-  function resizeWheelCanvas(){
-    const c = document.getElementById('wheelCanvas'); if(!c) return;
-    const wrap = c.parentElement; if(!wrap) return;
-    const size = Math.max(260, Math.floor(Math.min(wrap.clientWidth || 260, wrap.clientHeight || 260)));
-    const ratio = window.devicePixelRatio || 1;
-    c.width = Math.floor(size * ratio);
-    c.height = Math.floor(size * ratio);
-    c.style.width = size + 'px';
-    c.style.height = size + 'px';
-    const ctx = c.getContext('2d');
-    if(ctx) ctx.setTransform(ratio,0,0,ratio,0,0);
-    try{ if(window.UI && typeof UI.drawWheel === 'function') UI.drawWheel(window.State?.wA || 0); }catch(e){}
-  }
-
-  window.toggleWheelFullscreen = function(force){
-    const shouldOpen = typeof force === 'boolean' ? force : !document.body.classList.contains('wheel-fullscreen');
-    document.body.classList.toggle('wheel-fullscreen', shouldOpen);
-    resizeWheelCanvas();
-  };
-
-  function patchPrintFunctions(){
-    if(window.UI && !UI.__printPatched){
-      const origDoPrintReport = UI._doPrintReport?.bind(UI);
-      UI._doPrintReport = async function(title, student, date, body){
-        const teacher = await Store.get('setting_teacher', 'الأستاذ');
-        const school = await Store.get('setting_school', 'المدرسة');
-        const zone = document.getElementById('reportPrintZone');
-        zone.innerHTML = buildPrintHeader(title, teacher, school, State.year, State.level)
-          + `<div style="margin-top:16px;font-size:13px;line-height:2;direction:rtl">${body}</div>`;
-        safePrint(()=>{ document.body.className = 'print-report-editor'; });
-      };
-      UI.__printPatched = true;
-    }
-
-    if(typeof window.printClassReportUI === 'function' && !window.__classPrintPatched){
-      const old = window.printClassReportUI;
-      window.printClassReportUI = async function(){
-        await old();
-        setTimeout(()=>{ document.body.className=''; }, 1000);
-      };
-      window.__classPrintPatched = true;
-    }
-
-    if(window.ParentReport && !ParentReport.__patched){
-      ParentReport.print = function(){
-        const content = document.getElementById('pr-printable');
-        if (!content) { UI.toast('أنشئ التقرير أولاً', 'warning'); return; }
-        const w = window.open('', '_blank');
-        w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>تقرير المتعلم</title><style>
-          body{font-family:Tajawal,Arial,sans-serif;padding:24px;max-width:900px;margin:auto;color:#111}
-          table{width:100%;border-collapse:collapse}
-          th,td{border:1px solid #d6d6d6;padding:8px}
-          @page{size:A4;margin:10mm}
-          @media print{body{padding:0}}
-        </style></head><body>${content.outerHTML}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`);
-        w.document.close();
-      };
-      ParentReport.__patched = true;
-    }
-  }
-
-  function removeUnwantedUi(){
-    const ids = ['btn-sessions','btn-parent-report','btn-hypothesis','btn-equity','btn-biography','tab-sessions','tab-parent-report','tab-hypothesis','tab-equity','tab-biography'];
-    ids.forEach(id=>document.getElementById(id)?.remove());
-    document.querySelectorAll('[onclick*="switchTab(\'parent-report\')"],[onclick*="switchTab(\'sessions\')"],[onclick*="switchTab(\'hypothesis\')"],[onclick*="switchTab(\'equity\')"],[onclick*="switchTab(\'biography\')"]').forEach(el=>el.remove());
-    document.querySelectorAll('[onclick*="ParentReport.generate"],[onclick*="ParentReport.print"]').forEach(el=>el.remove());
-  }
-
-  function patchTabTitles(){
-    try{
-      if(window.TAB_TITLES){
-        delete TAB_TITLES['sessions'];
-        delete TAB_TITLES['parent-report'];
-        delete TAB_TITLES['hypothesis'];
-        delete TAB_TITLES['equity'];
-        delete TAB_TITLES['biography'];
-      }
-    }catch(e){}
-  }
-
-  function guardAgainstRemovedTabs(){
-    const oldSwitch = window.switchTab;
-    if(typeof oldSwitch === 'function' && !window.__switchPatched){
-      window.switchTab = function(id){
-        const blocked = ['sessions','parent-report','hypothesis','equity','biography'];
-        if(blocked.includes(id)) id = 'dashboard';
-        return oldSwitch(id);
-      };
-      window.__switchPatched = true;
-    }
-  }
-
-  onReady(()=>{
-    enhanceWheelMarkup();
-    removeUnwantedUi();
-    patchTabTitles();
-    guardAgainstRemovedTabs();
-    patchPrintFunctions();
-    normalizeSocialGradesIfNeeded();
-    window.addEventListener('resize', resizeWheelCanvas);
-    window.addEventListener('keydown', (e)=>{
-      if(e.key === 'Escape' && document.body.classList.contains('wheel-fullscreen')){
-        toggleWheelFullscreen(false);
-      }
-    });
-
-    const observer = new MutationObserver(()=>{
-      enhanceWheelMarkup();
-      patchPrintFunctions();
-      guardAgainstRemovedTabs();
-    });
-    observer.observe(document.body, {childList:true, subtree:true});
-  });
 })();
 </script>
 
